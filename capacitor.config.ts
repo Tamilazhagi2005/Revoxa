@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.sonacollege.campuscycle',
-  appName: 'CampusCycle',
+  appName: 'Revoxa',
   webDir: 'dist',
   bundledWebRuntime: false
 };

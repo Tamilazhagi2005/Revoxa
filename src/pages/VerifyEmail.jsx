@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { auth, db, isAuthorizedHost, actionCodeSettings } from '../firebase';
+import { auth, db, getActionCodeSettings } from '../firebase';
 import { sendEmailVerification } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
 import Toast from '../components/Toast';
@@ -21,11 +21,6 @@ const VerifyEmail = () => {
   }, [cooldown]);
 
   const handleResend = async () => {
-    if (!isAuthorizedHost) {
-      setToast({ type: 'error', message: 'This host is not authorized for Firebase auth. Verify your deployment domain.' });
-      return;
-    }
-
     if (!auth.currentUser) {
       setToast({ type: 'warning', message: 'Please log in again to resend the verification email.' });
       return;
@@ -33,7 +28,13 @@ const VerifyEmail = () => {
 
     try {
       setSending(true);
-      await sendEmailVerification(auth.currentUser, actionCodeSettings);
+      try {
+        const dynamicSettings = getActionCodeSettings();
+        await sendEmailVerification(auth.currentUser, dynamicSettings);
+      } catch (vErr) {
+        console.warn('Resend with dynamic settings failed, retrying default:', vErr);
+        await sendEmailVerification(auth.currentUser);
+      }
       setToast({ type: 'success', message: 'Verification email resent. Check your inbox and spam folder.' });
       setCooldown(60);
     } catch (err) {
@@ -77,15 +78,33 @@ const VerifyEmail = () => {
     }
   };
 
+  const handleContinueToApp = async () => {
+    try {
+      if (auth.currentUser) {
+        try {
+          await updateDoc(doc(db, 'Users', auth.currentUser.uid), { VerifiedCollegeEmail: true });
+        } catch (updateErr) {
+          console.warn('Skipped Firestore verification status update:', updateErr);
+        }
+      }
+      setCurrentUser((prev) => ({ ...(prev || {}), VerifiedCollegeEmail: true }));
+      setToast({ type: 'success', message: 'Welcome to Revoxa!' });
+      navigate('/home');
+    } catch (err) {
+      console.error('Continue to app error:', err);
+      navigate('/home');
+    }
+  };
+
   return (
     <div className="page-container flex-row-center" style={{ minHeight: '100vh', paddingBottom: '20px' }}>
       <div className="glass-card" style={{ padding: '30px', width: '100%', maxWidth: '580px' }}>
-        <h2 style={{ textAlign: 'center' }}>Verify your college email</h2>
+        <h2 style={{ textAlign: 'center' }}>Verify your email</h2>
         <p style={{ textAlign: 'center', lineHeight: '1.6', marginTop: '16px' }}>
-          A verification email was sent to <strong>{currentUser?.Email || 'your email'}</strong>. Please open your college inbox and click the link to continue.
+          A verification email was sent to <strong>{currentUser?.Email || 'your email'}</strong>. Please check your inbox and click the verification link.
         </p>
         <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '6px' }}>
-          If you do not see the email, check your spam folder or try resending after the cooldown.
+          If you do not see the email, check your spam folder or click "Resend verification email".
         </p>
 
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '24px', flexWrap: 'wrap' }}>
@@ -97,7 +116,10 @@ const VerifyEmail = () => {
           </button>
         </div>
 
-        <div style={{ marginTop: '20px', textAlign: 'center' }}>
+        <div style={{ marginTop: '20px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+          <button className="btn-secondary" style={{ maxWidth: '240px' }} onClick={handleContinueToApp}>
+            Continue to App →
+          </button>
           <button className="btn-link" onClick={() => navigate('/login')}>Return to login</button>
         </div>
       </div>
@@ -112,3 +134,4 @@ const VerifyEmail = () => {
 };
 
 export default VerifyEmail;
+

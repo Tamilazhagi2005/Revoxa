@@ -1,15 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { Inbox } from 'lucide-react';
+import EmptyState from '../components/EmptyState';
+import LoadingScreen from '../components/LoadingScreen';
 
 const ChatList = () => {
-  const {
-    chats,
-    currentUser,
-    loadingChats
-  } = useAppContext();
-
+  const { chats, currentUser, loadingChats } = useAppContext();
   const navigate = useNavigate();
 
   if (!currentUser) {
@@ -18,11 +14,11 @@ const ChatList = () => {
         className="page-container flex-row-center"
         style={{
           flexDirection: 'column',
-          gap: '15px'
+          gap: '15px',
+          minHeight: '60vh',
         }}
       >
-        <p>Please login to view chats.</p>
-
+        <p style={{ color: 'var(--text-muted)' }}>Please login to view chats.</p>
         <button
           onClick={() => navigate('/login')}
           className="btn-primary"
@@ -36,96 +32,103 @@ const ChatList = () => {
 
   if (loadingChats) {
     return (
-      <div className="page-container">
-        Loading chats...
+      <div className="page-container flex-row-center" style={{ minHeight: '60vh' }}>
+        <LoadingScreen message="Loading your conversations..." />
       </div>
     );
   }
 
   const myChats = chats.filter(
-    chat =>
+    (chat) =>
       chat.BuyerEmail === currentUser.Email ||
       chat.SellerEmail === currentUser.Email
   );
 
   return (
-    <div
-      className="page-container"
-      style={{ paddingBottom: '90px' }}
-    >
+    <div className="page-container" style={{ paddingBottom: '90px' }}>
       <h2
         style={{
           marginBottom: '20px',
-          color: 'var(--primary-dark)'
+          color: 'var(--primary-dark)',
         }}
       >
         My Chats
       </h2>
 
       {myChats.length === 0 ? (
-        <div
-          style={{
-            textAlign: 'center',
-            marginTop: '50px',
-            color: 'var(--text-muted)'
-          }}
-        >
-          <Inbox
-            size={48}
-            style={{
-              marginBottom: '10px',
-              opacity: 0.5
-            }}
-          />
-
-          <p>No active conversations found.</p>
-        </div>
+        <EmptyState
+          title="No chats yet"
+          subtitle="When you message a seller or buyers contact you, your conversations will appear here."
+          actionButton={
+            <button
+              onClick={() => navigate('/home')}
+              className="btn-primary"
+              style={{ width: 'auto', padding: '10px 20px' }}
+            >
+              Browse Marketplace
+            </button>
+          }
+        />
       ) : (
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '10px'
+            gap: '10px',
           }}
         >
-          {myChats.map(chat => {
-            const isBuyer =
-              chat.BuyerEmail === currentUser.Email;
-
-            const otherPersonName = isBuyer
-              ? chat.SellerName
-              : chat.BuyerName;
-
-            const lastMessage =
-              chat.LastMessage ||
-              'No messages yet';
+          {myChats.map((chat) => {
+            const isBuyer = currentUser.Email === chat.BuyerEmail;
+            const otherName = isBuyer ? chat.SellerName : chat.BuyerName;
 
             return (
               <div
                 key={chat.id}
                 className="glass-card"
-                style={styles.chatCard}
-                onClick={() =>
-                  navigate(`/chat/${chat.id}`)
-                }
+                style={{
+                  padding: '14px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                }}
+                onClick={() => navigate(`/chat/${chat.id}`)}
               >
-                <div style={styles.avatar}>
-                  {otherPersonName?.charAt(0)}
+                <div
+                  style={{
+                    width: '46px',
+                    height: '46px',
+                    borderRadius: '50%',
+                    backgroundColor: 'var(--primary-color)',
+                    color: 'white',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: '700',
+                    fontSize: '1.1rem',
+                  }}
+                >
+                  {otherName?.charAt(0) || 'U'}
                 </div>
 
-                <div style={styles.chatInfo}>
-                  <div className="flex-row-between">
-                    <span style={styles.name}>
-                      {otherPersonName}
-                    </span>
-
-                    <span style={styles.itemRef}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
+                    <span style={{ fontWeight: '700', fontSize: '0.95rem' }}>{otherName}</span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--primary-color)', fontWeight: '600' }}>
                       {chat.ItemName}
                     </span>
                   </div>
-
-                  <p style={styles.lastMsg}>
-                    {lastMessage}
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.85rem',
+                      color: 'var(--text-muted)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {chat.LastMessage || 'Start conversation...'}
                   </p>
                 </div>
               </div>
@@ -135,54 +138,6 @@ const ChatList = () => {
       )}
     </div>
   );
-};
-
-const styles = {
-  chatCard: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '15px',
-    padding: '15px',
-    cursor: 'pointer'
-  },
-
-  avatar: {
-    width: '45px',
-    height: '45px',
-    borderRadius: '50%',
-    backgroundColor: 'var(--primary-light)',
-    color: 'white',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: '1.2rem',
-    fontWeight: 'bold',
-    flexShrink: 0
-  },
-
-  chatInfo: {
-    flex: 1,
-    overflow: 'hidden'
-  },
-
-  name: {
-    fontWeight: '700',
-    fontSize: '1rem'
-  },
-
-  itemRef: {
-    fontSize: '0.75rem',
-    color: 'green'
-  },
-
-  lastMsg: {
-    fontSize: '0.9rem',
-    color: '#666',
-    marginTop: '4px',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis'
-  }
 };
 
 export default ChatList;

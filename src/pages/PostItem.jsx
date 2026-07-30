@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { Sparkles, Image as ImageIcon } from 'lucide-react';
 import { db } from '../firebase';
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 
 const CATEGORIES = ['Books', 'Electronics', 'Hostel Items', 'Lab Equipment', 'Others'];
 const CONDITIONS = ['New', 'Good', 'Used'];
@@ -22,7 +22,7 @@ const DEPARTMENTS = [
 ];
 
 const PostItem = () => {
-  const { currentUser, setItems } = useAppContext();
+  const { currentUser } = useAppContext();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -148,19 +148,23 @@ const PostItem = () => {
 
       const newItem = {
         ...formData,
-        ItemID: Date.now().toString(),
         SellerEmail: currentUser?.Email || "",
         SellerName: currentUser?.Name || "",
         SellerDepartment: currentUser?.Department || "",
         SellerRating: currentUser?.SellerRating || 5.0,
         VerifiedBadge: true,
         Price: Number(formData.Price) || 0,
-        DatePosted: new Date().toISOString(),
+        DatePosted: serverTimestamp(),
+        CreatedAt: serverTimestamp(),
         Status: 'Active',
+        status: 'active',
+        Sold: false,
+        sold: false,
         Image: imageUrl
       };
 
-      await addDoc(collection(db, "Items"), newItem);
+      const docRef = await addDoc(collection(db, "Items"), newItem);
+      console.log("Uploaded item id:", docRef.id);
 
       alert("Item posted successfully!");
       navigate('/home');
@@ -342,9 +346,10 @@ const styles = {
   },
   aiBox: {
     padding: '12px',
-    border: '1px solid #ddd',
-    borderRadius: '8px',
-    background: '#f9f9f9'
+    border: '1px solid var(--border-color)',
+    borderRadius: 'var(--radius-md)',
+    background: 'var(--light-green)',
+    color: 'var(--text-main)',
   }
 };
 

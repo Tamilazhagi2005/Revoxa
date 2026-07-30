@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">CampusCycle</string>
-    <string name="title_activity_main">CampusCycle</string>
+    <string name="app_name">Revoxa</string>
+    <string name="title_activity_main">Revoxa</string>
     <string name="package_name">com.sonacollege.campuscycle</string>
     <string name="custom_url_scheme">com.sonacollege.campuscycle</string>
 </resources>

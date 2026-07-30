@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { Leaf } from 'lucide-react';
-import { auth, db, isFirebaseConfigured, isAuthorizedHost } from '../firebase';
-import { signInWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { auth, db, isFirebaseConfigured } from '../firebase';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import Toast from '../components/Toast';
 import { getAuthErrorMessage, normalizeEmail } from '../utils/authHelpers';
+import logoHorizontal from '../assets/logo-horizontal.png';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -28,11 +28,6 @@ const Login = () => {
       return;
     }
 
-    if (!isAuthorizedHost) {
-      setError('This domain is not allowed for Firebase authentication. Check frontend domain settings.');
-      return;
-    }
-
     setLoading(true);
 
     try {
@@ -43,6 +38,26 @@ const Login = () => {
       const userDocSnap = await getDoc(userDocRef);
       let userData = userDocSnap.exists() ? userDocSnap.data() : null;
 
+      // Auto-heal: If Firestore user profile is missing, create it automatically
+      if (!userData) {
+        userData = {
+          UserID: user.uid,
+          Name: user.displayName || normalizedEmail.split('@')[0] || 'User',
+          Email: normalizedEmail,
+          VerifiedCollegeEmail: Boolean(user.emailVerified),
+          SellerRating: 5.0,
+          ItemsReused: 0,
+          PointsEarned: 0,
+          ItemsSold: 0,
+          CreatedAt: new Date().toISOString(),
+        };
+        try {
+          await setDoc(userDocRef, userData);
+        } catch (createErr) {
+          console.warn('Failed to auto-create missing user doc:', createErr);
+        }
+      }
+
       if (user.emailVerified && userData && !userData.VerifiedCollegeEmail) {
         try {
           await updateDoc(userDocRef, { VerifiedCollegeEmail: true });
@@ -52,25 +67,27 @@ const Login = () => {
         }
       }
 
+      const isVerified = Boolean(user.emailVerified || userData?.VerifiedCollegeEmail);
+
       const sessionUser = {
         UserID: user.uid,
         Email: user.email || normalizedEmail,
         Name: userData?.Name || user.displayName || normalizedEmail,
-        VerifiedCollegeEmail: Boolean(user.emailVerified),
+        VerifiedCollegeEmail: isVerified,
         SellerRating: userData?.SellerRating || 5.0,
         Department: userData?.Department || '',
         GraduatingYear: userData?.GraduatingYear || '',
         ...userData,
       };
 
-      if (!user.emailVerified) {
-        setCurrentUser({ ...sessionUser, VerifiedCollegeEmail: false });
+      setCurrentUser(sessionUser);
+
+      if (!isVerified) {
         setToast({ type: 'warning', message: 'Your email is not verified. Please check inbox/spam.' });
         navigate('/verify-email');
         return;
       }
 
-      setCurrentUser(sessionUser);
       navigate('/home');
     } catch (err) {
       console.error('Login error:', err);
@@ -84,23 +101,17 @@ const Login = () => {
     <div className="page-container flex-row-center" style={{ minHeight: '100vh', paddingBottom: '20px' }}>
       <div className="glass-card" style={{ padding: '30px', width: '100%', maxWidth: '400px' }}>
         <div style={{ textAlign: 'center', marginBottom: '30px' }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: 'var(--primary-color)',
-              color: 'white',
-              borderRadius: '50%',
-              width: '60px',
-              height: '60px',
-              marginBottom: '10px',
-            }}
-          >
-            <Leaf size={32} />
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: '15px' }}>
+            <img
+              src={logoHorizontal}
+              alt="Revoxa Logo"
+              style={{ height: '90px', width: 'auto', objectFit: 'contain' }}
+            />
           </div>
-          <h2>Welcome to CampusCycle</h2>
-          <p style={{ color: 'var(--text-muted)' }}>Sona College Reuse Marketplace</p>
+          <h2 style={{ margin: '0 0 6px 0', fontSize: '1.4rem' }}>Welcome to Revoxa</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
+            Continue your sustainable journey.
+          </p>
         </div>
 
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
@@ -123,6 +134,14 @@ const Login = () => {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <div style={{ textAlign: 'right', marginTop: '6px' }}>
+              <Link
+                to="/forgot-password"
+                style={{ fontSize: '0.85rem', color: 'var(--primary-color)', fontWeight: '500' }}
+              >
+                Forgot Password?
+              </Link>
+            </div>
           </div>
 
           {error && <div className="error-text" style={{ textAlign: 'center' }}>{error}</div>}

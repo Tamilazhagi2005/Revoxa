@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import ItemCard from '../components/ItemCard';
+import EmptyState from '../components/EmptyState';
+import Footer from '../components/Footer';
 import { Search, TrendingUp, DollarSign, Recycle } from 'lucide-react';
+import logoHorizontal from '../assets/logo-horizontal.png';
+import logoFull from '../assets/logo-full.png';
 
 const CATEGORIES = ['All', 'Books', 'Electronics', 'Hostel Items', 'Lab Equipment', 'Others'];
 
@@ -10,7 +15,7 @@ const Home = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
 
-  const filteredItems = items.filter(item => {
+  const filteredItems = items.filter((item) => {
     const matchesSearch =
       item?.ItemName?.toLowerCase().includes(searchQuery.toLowerCase());
 
@@ -20,29 +25,56 @@ const Home = () => {
     return matchesSearch && matchesCategory;
   });
 
-  const freecycleItems = items.filter(item => item?.FreecycleTag);
-  const graduatingItems = items.filter(item => item?.LeavingCampusSoonTag);
+  const freecycleItems = items.filter((item) => item?.FreecycleTag);
+  const graduatingItems = items.filter((item) => item?.LeavingCampusSoonTag);
 
   return (
     <div className="page-container" style={{ paddingBottom: '90px' }}>
       
-      {/* Header */}
-      <div style={{ marginBottom: '20px' }}>
-        <h1
-          style={{
-            color: 'var(--primary-dark)',
-            fontSize: '1.8rem',
-            marginBottom: '5px'
-          }}
-        >
-          CampusCycle
-        </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+      {/* Top Navbar Header */}
+      <div style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Link to="/home" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
+          <img
+            src={logoHorizontal}
+            alt="Revoxa Logo"
+            style={{ height: '42px', width: 'auto', objectFit: 'contain' }}
+          />
+        </Link>
+        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '600' }}>
           Sona College Marketplace
-        </p>
+        </div>
       </div>
 
-      {/* Stats */}
+      {/* Hero Banner with Full Logo */}
+      <div
+        className="glass-card"
+        style={{
+          padding: '24px 20px',
+          textAlign: 'center',
+          marginBottom: '20px',
+          background: 'linear-gradient(135deg, rgba(22, 163, 74, 0.08) 0%, rgba(34, 197, 94, 0.12) 100%)',
+          border: '1px solid rgba(22, 163, 74, 0.2)',
+        }}
+      >
+        <img
+          src={logoFull}
+          alt="Revoxa Full Logo Banner"
+          style={{ height: '70px', width: 'auto', objectFit: 'contain', marginBottom: '8px' }}
+        />
+        <div
+          style={{
+            fontSize: '0.8rem',
+            fontWeight: '700',
+            color: 'var(--primary-dark)',
+            letterSpacing: '2px',
+            textTransform: 'uppercase',
+          }}
+        >
+          Reuse • Reduce • Reimagine
+        </div>
+      </div>
+
+      {/* Stats Section */}
       <div className="glass-card" style={styles.statsContainer}>
         <div style={styles.statBox}>
           <Recycle size={20} color="var(--success)" />
@@ -69,7 +101,7 @@ const Home = () => {
         </div>
       </div>
 
-      {/* Search */}
+      {/* Search Input */}
       <div style={{ position: 'relative', marginBottom: '15px' }}>
         <input
           type="text"
@@ -79,33 +111,29 @@ const Home = () => {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
-
         <Search
           size={20}
           color="var(--text-muted)"
           style={{
             position: 'absolute',
             left: '12px',
-            top: '14px'
+            top: '14px',
           }}
         />
       </div>
 
-      {/* Categories */}
+      {/* Categories Filter Pills */}
       <div style={styles.categoriesContainer}>
         {CATEGORIES.map((cat) => (
           <button
             key={cat}
             style={{
-              ...styles.categoryPill,
+              ...styles.categoryChip,
               backgroundColor:
                 activeCategory === cat
                   ? 'var(--primary-color)'
-                  : 'white',
-              color:
-                activeCategory === cat
-                  ? 'white'
-                  : 'var(--text-main)',
+                  : 'var(--surface-color)',
+              color: activeCategory === cat ? 'white' : 'var(--text-main)',
               border:
                 activeCategory === cat
                   ? 'none'
@@ -118,7 +146,7 @@ const Home = () => {
         ))}
       </div>
 
-      {/* Sections */}
+      {/* Listings Section */}
       {searchQuery === '' && activeCategory === 'All' ? (
         <>
           {freecycleItems.length > 0 && (
@@ -129,11 +157,26 @@ const Home = () => {
             <Section title="Graduating Soon Sale" items={graduatingItems} />
           )}
 
-          <Section title="Recommended Items" items={items} />
+          {items.length === 0 ? (
+            <EmptyState
+              title="No listings found"
+              subtitle="Be the first student to post an item in the marketplace."
+            />
+          ) : (
+            <Section title="Recommended Items" items={items} />
+          )}
         </>
+      ) : filteredItems.length === 0 ? (
+        <EmptyState
+          title="No listings found"
+          subtitle={`No active listings found matching "${searchQuery || activeCategory}".`}
+        />
       ) : (
         <Section title="Search Results" items={filteredItems} />
       )}
+
+      {/* Footer */}
+      <Footer />
     </div>
   );
 };
@@ -149,10 +192,7 @@ const Section = ({ title, items }) => {
 
       <div style={styles.grid}>
         {items.map((item) => (
-          <ItemCard
-            key={item?.ItemID || item?.id || Math.random().toString()}
-            item={item}
-          />
+          <ItemCard key={item.id} item={item} />
         ))}
       </div>
     </div>
@@ -165,11 +205,9 @@ const styles = {
     justifyContent: 'space-between',
     padding: '15px',
     marginBottom: '20px',
-    backgroundColor: 'var(--primary-light)',
-    color: 'white',
-    backgroundImage:
-      'linear-gradient(135deg, var(--primary-color), #20713b)',
-    border: 'none',
+    backgroundColor: 'var(--light-green)',
+    color: 'var(--primary-dark)',
+    border: '1px solid rgba(22, 163, 74, 0.2)',
   },
 
   statBox: {
@@ -180,32 +218,31 @@ const styles = {
   },
 
   statValue: {
-    fontWeight: '700',
     fontSize: '1.2rem',
-    marginTop: '4px',
+    fontWeight: '800',
+    margin: '4px 0',
   },
 
   statLabel: {
     fontSize: '0.7rem',
-    opacity: 0.9,
+    opacity: 0.95,
   },
 
   categoriesContainer: {
     display: 'flex',
     gap: '10px',
     overflowX: 'auto',
-    paddingBottom: '10px',
-    marginBottom: '15px',
-    msOverflowStyle: 'none',
-    scrollbarWidth: 'none',
+    marginBottom: '20px',
+    paddingBottom: '5px',
   },
 
-  categoryPill: {
+  categoryChip: {
     padding: '8px 16px',
-    borderRadius: 'var(--radius-full)',
-    fontSize: '0.85rem',
-    fontWeight: '500',
+    borderRadius: '20px',
     whiteSpace: 'nowrap',
+    fontSize: '0.85rem',
+    fontWeight: '600',
+    cursor: 'pointer',
     transition: 'all 0.2s',
   },
 
@@ -213,7 +250,7 @@ const styles = {
     display: 'grid',
     gridTemplateColumns: 'repeat(2, 1fr)',
     gap: '15px',
-  }
+  },
 };
 
 export default Home;

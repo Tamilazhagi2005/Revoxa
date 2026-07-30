@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { auth, db } from '../firebase';
-import { updateDoc, doc, getDoc } from 'firebase/firestore';
+import { updateDoc, doc } from 'firebase/firestore';
 import { signOut, updatePassword, deleteUser } from 'firebase/auth';
 
 const Settings = () => {
@@ -15,17 +15,30 @@ const Settings = () => {
 
   useEffect(() => {
     if (currentUser) {
-      setForm({ Name: currentUser.Name || '', Department: currentUser.Department || '', GraduatingYear: currentUser.GraduatingYear || '' });
+      setForm({
+        Name: currentUser.Name || '',
+        Department: currentUser.Department || '',
+        GraduatingYear: currentUser.GraduatingYear || '',
+      });
     }
   }, [currentUser]);
 
   const handleSaveProfile = async () => {
     if (!currentUser) return;
     try {
-      await updateDoc(doc(db, 'Users', currentUser.UserID), { Name: form.Name, Department: form.Department, GraduatingYear: form.GraduatingYear });
-      setCurrentUser((prev) => ({ ...(prev || {}), Name: form.Name, Department: form.Department, GraduatingYear: form.GraduatingYear }));
+      await updateDoc(doc(db, 'Users', currentUser.UserID), {
+        Name: form.Name,
+        Department: form.Department,
+        GraduatingYear: form.GraduatingYear,
+      });
+      setCurrentUser((prev) => ({
+        ...(prev || {}),
+        Name: form.Name,
+        Department: form.Department,
+        GraduatingYear: form.GraduatingYear,
+      }));
       setEditing(false);
-      setMessage('Profile updated');
+      setMessage('Profile updated successfully');
     } catch (err) {
       console.error(err);
       setMessage('Failed to update profile');
@@ -38,7 +51,7 @@ const Settings = () => {
     try {
       if (!auth.currentUser) throw new Error('Not authenticated');
       await updatePassword(auth.currentUser, newPass);
-      setMessage('Password updated');
+      setMessage('Password updated successfully');
     } catch (err) {
       console.error(err);
       setMessage('Failed to change password. You may need to re-login and try again.');
@@ -56,10 +69,9 @@ const Settings = () => {
   };
 
   const handleDeleteAccount = async () => {
-    if (!confirm('Delete your account? This removes your auth account and user document.')) return;
+    if (!confirm('Are you sure you want to delete your account? This action is permanent and cannot be undone.')) return;
     try {
       if (!auth.currentUser) throw new Error('Not authenticated');
-      // delete Firestore user doc first
       try {
         await updateDoc(doc(db, 'Users', currentUser.UserID), { DeletedAt: new Date().toISOString() });
       } catch (err) {
@@ -88,75 +100,107 @@ const Settings = () => {
 
   if (!currentUser) {
     return (
-      <div className="page-container flex-row-center" style={{ flexDirection: 'column', gap: '15px' }}>
-        <p>Please login to view settings.</p>
+      <div className="page-container flex-row-center" style={{ flexDirection: 'column', gap: '15px', minHeight: '60vh' }}>
+        <p style={{ color: 'var(--text-secondary)' }}>Please login to view settings.</p>
+        <button onClick={() => navigate('/login')} className="btn-primary" style={{ width: '200px' }}>
+          Login
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="page-container">
-      <h2>Settings</h2>
+    <div className="page-container" style={{ paddingBottom: '90px' }}>
+      <h2 style={{ marginBottom: '16px' }}>Account Settings</h2>
 
-      <section className="glass-card" style={{ padding: '16px', marginTop: '12px' }}>
-        <h3>Account Info</h3>
-        <p><strong>Name:</strong> {currentUser?.Name || ''}</p>
-        <p><strong>Email:</strong> {currentUser?.Email || ''}</p>
-        <p><strong>Department:</strong> {currentUser?.Department || ''}</p>
-        <p><strong>Graduating Year:</strong> {currentUser?.GraduatingYear || ''}</p>
-        <p><strong>Verified:</strong> {currentUser?.VerifiedCollegeEmail ? 'Yes' : 'No'}</p>
+      <section className="glass-card" style={{ padding: '20px', marginTop: '14px' }}>
+        <h3 style={{ marginBottom: '12px' }}>Account Info</h3>
+        <p style={{ margin: '6px 0', color: 'var(--text-main)' }}>
+          <strong style={{ color: 'var(--text-secondary)' }}>Name:</strong> {currentUser?.Name || ''}
+        </p>
+        <p style={{ margin: '6px 0', color: 'var(--text-main)' }}>
+          <strong style={{ color: 'var(--text-secondary)' }}>Email:</strong> {currentUser?.Email || ''}
+        </p>
+        <p style={{ margin: '6px 0', color: 'var(--text-main)' }}>
+          <strong style={{ color: 'var(--text-secondary)' }}>Department:</strong> {currentUser?.Department || ''}
+        </p>
+        <p style={{ margin: '6px 0', color: 'var(--text-main)' }}>
+          <strong style={{ color: 'var(--text-secondary)' }}>Graduating Year:</strong> {currentUser?.GraduatingYear || ''}
+        </p>
+        <p style={{ margin: '6px 0', color: 'var(--text-main)' }}>
+          <strong style={{ color: 'var(--text-secondary)' }}>Verified College Email:</strong> {currentUser?.VerifiedCollegeEmail ? 'Yes' : 'No'}
+        </p>
       </section>
 
-      <section className="glass-card" style={{ padding: '16px', marginTop: '12px' }}>
-        <h3>Edit Profile</h3>
+      <section className="glass-card" style={{ padding: '20px', marginTop: '14px' }}>
+        <h3 style={{ marginBottom: '12px' }}>Edit Profile</h3>
         {editing ? (
-          <div style={{ display: 'grid', gap: '8px' }}>
-            <input className="input-field" value={form.Name} onChange={(e) => setForm({ ...form, Name: e.target.value })} />
-            <input className="input-field" value={form.Department} onChange={(e) => setForm({ ...form, Department: e.target.value })} />
-            <input className="input-field" value={form.GraduatingYear} onChange={(e) => setForm({ ...form, GraduatingYear: e.target.value })} />
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button className="btn-primary" onClick={handleSaveProfile}>Save</button>
-              <button className="btn-secondary" onClick={() => setEditing(false)}>Cancel</button>
+          <div style={{ display: 'grid', gap: '10px' }}>
+            <input className="input-field" placeholder="Name" value={form.Name} onChange={(e) => setForm({ ...form, Name: e.target.value })} />
+            <input className="input-field" placeholder="Department" value={form.Department} onChange={(e) => setForm({ ...form, Department: e.target.value })} />
+            <input className="input-field" placeholder="Graduating Year" value={form.GraduatingYear} onChange={(e) => setForm({ ...form, GraduatingYear: e.target.value })} />
+            <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+              <button className="btn-primary" onClick={handleSaveProfile} style={{ flex: 1 }}>Save</button>
+              <button className="btn-secondary" onClick={() => setEditing(false)} style={{ flex: 1 }}>Cancel</button>
             </div>
           </div>
         ) : (
           <div>
-            <button className="btn-primary" onClick={() => setEditing(true)}>Edit Profile</button>
+            <button className="btn-primary" onClick={() => setEditing(true)} style={{ width: 'auto', padding: '10px 24px' }}>
+              Edit Profile
+            </button>
           </div>
         )}
       </section>
 
-      <section className="glass-card" style={{ padding: '16px', marginTop: '12px' }}>
-        <h3>Security</h3>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button className="btn-primary" onClick={handleChangePassword}>Change password</button>
-          <button className="btn-secondary" onClick={handleLogout}>Logout</button>
-          <button className="btn-link" onClick={handleDeleteAccount} style={{ color: 'var(--error)' }}>Delete account</button>
+      <section className="glass-card" style={{ padding: '20px', marginTop: '14px' }}>
+        <h3 style={{ marginBottom: '12px' }}>Appearance</h3>
+        <div style={{ display: 'flex', gap: '12px' }}>
+          <button
+            className={`theme-toggle-btn ${theme === 'light' ? 'selected' : ''}`}
+            onClick={() => setTheme('light')}
+            style={{ flex: 1, padding: '12px', borderRadius: 'var(--radius-md)', cursor: 'pointer', transition: 'all 0.2s' }}
+          >
+            Light Mode
+          </button>
+          <button
+            className={`theme-toggle-btn ${theme === 'dark' ? 'selected' : ''}`}
+            onClick={() => setTheme('dark')}
+            style={{ flex: 1, padding: '12px', borderRadius: 'var(--radius-md)', cursor: 'pointer', transition: 'all 0.2s' }}
+          >
+            Dark Mode
+          </button>
         </div>
-        <p style={{ color: 'var(--text-muted)', marginTop: '8px' }}>{message}</p>
+        <p style={{ marginTop: '10px', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+          Current theme: <strong style={{ color: 'var(--text-main)', textTransform: 'capitalize' }}>{theme}</strong>
+        </p>
       </section>
 
-      <section className="glass-card" style={{ padding: '16px', marginTop: '12px' }}>
-        <h3>Appearance</h3>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button className="btn-primary" onClick={() => setTheme('light')}>Light</button>
-          <button className="btn-secondary" onClick={() => setTheme('dark')}>Dark</button>
+      <section className="glass-card" style={{ padding: '20px', marginTop: '14px' }}>
+        <h3 style={{ marginBottom: '12px' }}>Security & Account</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <button className="btn-secondary" onClick={handleChangePassword} style={{ textAlign: 'center' }}>
+            Change Password
+          </button>
+          <button className="btn-secondary" onClick={handleLogout} style={{ textAlign: 'center' }}>
+            Logout
+          </button>
+          <button className="btn-danger" onClick={handleDeleteAccount} style={{ textAlign: 'center' }}>
+            Delete Account
+          </button>
         </div>
-        <p style={{ marginTop: '8px', color: 'var(--text-muted)' }}>Current theme: {theme}</p>
+        {message && <p style={{ color: 'var(--primary-color)', marginTop: '10px', fontSize: '0.88rem', fontWeight: '500' }}>{message}</p>}
       </section>
 
-      <section className="glass-card" style={{ padding: '16px', marginTop: '12px' }}>
-        <h3>Notifications</h3>
-        <label><input type="checkbox" checked={prefs.chatNotifications} onChange={() => togglePref('chatNotifications')} /> Chat notifications</label>
-        <br />
-        <label><input type="checkbox" checked={prefs.soldNotifications} onChange={() => togglePref('soldNotifications')} /> Sold item notifications</label>
-      </section>
-
-      <section className="glass-card" style={{ padding: '16px', marginTop: '12px' }}>
-        <h3>Privacy</h3>
-        <label><input type="checkbox" defaultChecked={true} /> Show department publicly</label>
-        <br />
-        <label><input type="checkbox" defaultChecked={true} /> Show graduation year</label>
+      <section className="glass-card" style={{ padding: '20px', marginTop: '14px' }}>
+        <h3 style={{ marginBottom: '12px' }}>Notifications</h3>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-main)' }}>
+          <input type="checkbox" checked={prefs.chatNotifications} onChange={() => togglePref('chatNotifications')} /> Chat notifications
+        </label>
+        <div style={{ height: '8px' }} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-main)' }}>
+          <input type="checkbox" checked={prefs.soldNotifications} onChange={() => togglePref('soldNotifications')} /> Sold item notifications
+        </label>
       </section>
     </div>
   );

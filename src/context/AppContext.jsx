@@ -94,18 +94,33 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    // Listen only to Active items so sold items disappear immediately
+    // Listen only to Active items so sold items disappear immediately.
+    // We intentionally avoid orderBy here because Firestore composite indexes are not guaranteed
+    // to exist in the project, and an orderBy + equality query can fail at runtime.
     const q = query(
       collection(db, 'Items'),
-      where('Status', '==', 'Active'),
-      orderBy('DatePosted', 'desc')
+      where('Status', '==', 'Active')
     );
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const itemData = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        setItems(itemData);
+        const itemData = snapshot.docs
+          .map((doc) => ({ id: doc.id, ...doc.data() }))
+          .filter((item) => {
+            const st = (item.Status || item.status || '').toLowerCase();
+            const isSold = item.Sold === true || item.sold === true || st === 'sold';
+            return !isSold;
+          });
+
+        const sortedItems = [...itemData].sort((a, b) => {
+          const aTime = a.DatePosted?.toDate ? a.DatePosted.toDate() : new Date(a.DatePosted || 0);
+          const bTime = b.DatePosted?.toDate ? b.DatePosted.toDate() : new Date(b.DatePosted || 0);
+          return bTime - aTime;
+        });
+
+        console.log('AppContext active items snapshot count:', sortedItems.length);
+        setItems(sortedItems);
       },
       (error) => {
         console.error('Item listener error:', error);
@@ -135,14 +150,12 @@ export const AppProvider = ({ children }) => {
 
       const qBuyer = query(
         collection(db, 'Chats'),
-        where('BuyerEmail', '==', email),
-        orderBy('UpdatedAt', 'desc')
+        where('BuyerEmail', '==', email)
       );
 
       const qSeller = query(
         collection(db, 'Chats'),
-        where('SellerEmail', '==', email),
-        orderBy('UpdatedAt', 'desc')
+        where('SellerEmail', '==', email)
       );
 
       const map = new Map();

@@ -1,0 +1,16 @@
+{
+  "short_name": "Revoxa",
+  "name": "Revoxa — Sustainable Campus Marketplace",
+  "description": "Buy, sell, and reuse products sustainably across campus.",
+  "icons": [
+    {
+      "src": "/logo-icon.png",
+      "type": "image/png",
+      "sizes": "192x192 512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#166534",
+  "theme_color": "#16A34A",
+  "display": "standalone"
+}

@@ -11,7 +11,7 @@ import {
   addDoc,
   doc,
   updateDoc,
-  serverTimestamp
+  serverTimestamp,
 } from 'firebase/firestore';
 
 import { db } from '../firebase';
@@ -26,7 +26,7 @@ const ChatWindow = () => {
 
   const bottomRef = useRef(null);
 
-  const chat = chats.find(c => c.id === chatId);
+  const chat = chats.find((c) => c.id === chatId);
 
   useEffect(() => {
     if (!chatId) return;
@@ -38,15 +38,15 @@ const ChatWindow = () => {
 
     const unsubscribe = onSnapshot(
       q,
-      snapshot => {
-        const msgs = snapshot.docs.map(doc => ({
+      (snapshot) => {
+        const msgs = snapshot.docs.map((doc) => ({
           id: doc.id,
-          ...doc.data()
+          ...doc.data(),
         }));
 
         setMessages(msgs);
       },
-      error => {
+      (error) => {
         console.error(error);
       }
     );
@@ -56,115 +56,92 @@ const ChatWindow = () => {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({
-      behavior: 'smooth'
+      behavior: 'smooth',
     });
   }, [messages]);
 
   if (!currentUser) {
     return (
-      <div className="page-container">
-        Please login first.
+      <div className="page-container flex-row-center" style={{ minHeight: '60vh' }}>
+        <p style={{ color: 'var(--text-secondary)' }}>Please login first.</p>
       </div>
     );
   }
 
   if (!chat) {
     return (
-      <div className="page-container">
-        Loading chat...
+      <div className="page-container flex-row-center" style={{ minHeight: '60vh', flexDirection: 'column', gap: '15px' }}>
+        <p style={{ color: 'var(--text-muted)' }}>Chat not found.</p>
+        <button onClick={() => navigate('/chats')} className="btn-primary" style={{ width: 'auto', padding: '10px 20px' }}>
+          Back to Chats
+        </button>
       </div>
     );
   }
 
-  const isBuyer =
-    chat.BuyerEmail === currentUser.Email;
-
-  const otherPersonName = isBuyer
-    ? chat.SellerName
-    : chat.BuyerName;
+  const isBuyer = currentUser.Email === chat.BuyerEmail;
+  const otherPersonName = isBuyer ? chat.SellerName : chat.BuyerName;
 
   const handleSend = async (e) => {
     e.preventDefault();
 
     if (!inputText.trim()) return;
 
+    const textToSend = inputText;
+    setInputText('');
+
     try {
-      await addDoc(
-        collection(db, 'Chats', chatId, 'Messages'),
-        {
-          Sender: currentUser.Email,
-          SenderName: currentUser.Name,
-          Text: inputText.trim(),
-          Timestamp: serverTimestamp()
-        }
-      );
+      await addDoc(collection(db, 'Chats', chatId, 'Messages'), {
+        Sender: currentUser.Email,
+        Text: textToSend,
+        Timestamp: serverTimestamp(),
+      });
 
-      await updateDoc(
-        doc(db, 'Chats', chatId),
-        {
-          LastMessage: inputText.trim(),
-          UpdatedAt: serverTimestamp()
-        }
-      );
-
-      setInputText('');
-
-    } catch (error) {
-      console.error(error);
-      alert("Failed to send message.");
+      await updateDoc(doc(db, 'Chats', chatId), {
+        LastMessage: textToSend,
+        LastMessageTimestamp: serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('Failed to send message:', err);
     }
   };
 
   return (
     <div style={styles.container}>
       <div style={styles.header}>
-        <button
-          onClick={() => navigate(-1)}
-          style={styles.backBtn}
-        >
-          <ArrowLeft size={22} />
+        <button onClick={() => navigate(-1)} style={styles.backBtn}>
+          <ArrowLeft size={22} color="var(--text-main)" />
         </button>
 
         <div>
-          <h3 style={{ margin: 0 }}>
+          <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.1rem' }}>
             {otherPersonName}
           </h3>
 
-          <span style={styles.subText}>
-            {chat.ItemName}
-          </span>
+          <span style={styles.subText}>{chat.ItemName}</span>
         </div>
       </div>
 
       <div style={styles.messagesArea}>
         {messages.length === 0 ? (
-          <div style={styles.emptyState}>
-            No messages yet
-          </div>
+          <div style={styles.emptyState}>No messages yet. Send a message to start conversation.</div>
         ) : (
-          messages.map(msg => {
-            const isMe =
-              msg.Sender === currentUser.Email;
+          messages.map((msg) => {
+            const isMe = msg.Sender === currentUser.Email;
 
             return (
               <div
                 key={msg.id}
                 style={{
                   ...styles.messageBlock,
-                  alignSelf: isMe
-                    ? 'flex-end'
-                    : 'flex-start'
+                  alignSelf: isMe ? 'flex-end' : 'flex-start',
                 }}
               >
                 <div
                   style={{
                     ...styles.bubble,
-                    backgroundColor: isMe
-                      ? 'green'
-                      : '#f1f1f1',
-                    color: isMe
-                      ? 'white'
-                      : 'black'
+                    backgroundColor: isMe ? 'var(--primary-color)' : 'var(--border-color)',
+                    color: isMe ? '#ffffff' : 'var(--text-main)',
                   }}
                 >
                   {msg.Text}
@@ -177,24 +154,17 @@ const ChatWindow = () => {
         <div ref={bottomRef} />
       </div>
 
-      <form
-        onSubmit={handleSend}
-        style={styles.inputArea}
-      >
+      <form onSubmit={handleSend} style={styles.inputArea}>
         <input
           type="text"
           placeholder="Type a message..."
           value={inputText}
-          onChange={(e) =>
-            setInputText(e.target.value)
-          }
+          onChange={(e) => setInputText(e.target.value)}
+          className="input-field"
           style={styles.input}
         />
 
-        <button
-          type="submit"
-          style={styles.sendBtn}
-        >
+        <button type="submit" className="btn-primary" style={styles.sendBtn}>
           <Send size={18} />
         </button>
       </form>
@@ -206,7 +176,8 @@ const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    height: '100vh'
+    height: '100vh',
+    backgroundColor: 'var(--bg-color)',
   },
 
   header: {
@@ -214,18 +185,22 @@ const styles = {
     alignItems: 'center',
     gap: '12px',
     padding: '15px',
-    borderBottom: '1px solid #ddd'
+    borderBottom: '1px solid var(--border-color)',
+    backgroundColor: 'var(--surface-color)',
   },
 
   backBtn: {
     background: 'none',
     border: 'none',
-    cursor: 'pointer'
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
   },
 
   subText: {
     fontSize: '0.8rem',
-    color: '#777'
+    color: 'var(--primary-color)',
+    fontWeight: '600',
   },
 
   messagesArea: {
@@ -234,49 +209,52 @@ const styles = {
     flexDirection: 'column',
     gap: '10px',
     padding: '15px',
-    overflowY: 'auto'
+    overflowY: 'auto',
   },
 
   emptyState: {
     textAlign: 'center',
     marginTop: '40px',
-    color: '#777'
+    color: 'var(--text-muted)',
+    fontSize: '0.9rem',
   },
 
   messageBlock: {
     display: 'flex',
-    maxWidth: '75%'
+    maxWidth: '75%',
   },
 
   bubble: {
     padding: '10px 14px',
-    borderRadius: '18px'
+    borderRadius: '18px',
+    fontSize: '0.95rem',
+    lineHeight: '1.4',
+    wordBreak: 'break-word',
   },
 
   inputArea: {
     display: 'flex',
     gap: '10px',
     padding: '12px',
-    borderTop: '1px solid #ddd'
+    borderTop: '1px solid var(--border-color)',
+    backgroundColor: 'var(--surface-color)',
   },
 
   input: {
     flex: 1,
-    padding: '12px',
     borderRadius: '20px',
-    border: '1px solid #ccc',
-    outline: 'none'
   },
 
   sendBtn: {
-    width: '45px',
-    height: '45px',
+    width: '48px',
+    height: '48px',
     borderRadius: '50%',
-    border: 'none',
-    background: 'green',
-    color: 'white',
-    cursor: 'pointer'
-  }
+    padding: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
 };
 
 export default ChatWindow;

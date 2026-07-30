@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { auth, db, isFirebaseConfigured, isAuthorizedHost, actionCodeSettings } from '../firebase';
+import { auth, db, isFirebaseConfigured, getActionCodeSettings } from '../firebase';
 import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import Toast from '../components/Toast';
 import { getAuthErrorMessage, normalizeEmail } from '../utils/authHelpers';
+import logoHorizontal from '../assets/logo-horizontal.png';
 
 const DEPARTMENTS = [
   'Artificial Intelligence and Data Science (ADS)',
@@ -19,12 +20,14 @@ const DEPARTMENTS = [
   'Textile Technology (TT)',
 ];
 
+const GENDERS = ['Male', 'Female'];
+const HOSTEL_TYPES = ['Boys Hostel', 'Girls Hostel'];
 const GIRLS_HOSTEL_BLOCKS = [
-  'Seeta A Block',
-  'Seeta B Block',
-  'Seeta C Block',
-  'Vishalakshi Block',
   'Meenakshi Block',
+  'Visalakshi Block',
+  'Sita A Block',
+  'Sita B Block',
+  'Sita C Block',
 ];
 
 const Signup = () => {
@@ -37,9 +40,10 @@ const Signup = () => {
     email: '',
     department: '',
     graduatingYear: '',
-    commuteType: '',
+    gender: '',
+    livingType: '',
     hostelType: '',
-    hostelBlock: '',
+    hostelName: '',
     password: '',
     confirmPassword: '',
   });
@@ -51,21 +55,51 @@ const Signup = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+
+      if (name === 'livingType') {
+        if (value === 'Day Scholar') {
+          next.hostelType = '';
+          next.hostelName = '';
+        } else if (value === 'Hosteller') {
+          next.hostelType = '';
+          next.hostelName = '';
+        }
+      }
+
+      if (name === 'hostelType') {
+        if (value === 'Boys Hostel') {
+          next.hostelName = 'Boys Hostel';
+        } else {
+          next.hostelName = '';
+        }
+      }
+
+      return next;
+    });
   };
 
   const validate = () => {
     const newErrors = {};
 
-    if (!formData.name.trim()) newErrors.name = 'Name is required.';
+    if (!formData.name.trim()) newErrors.name = 'Full Name is required.';
     if (!formData.registerNumber.trim()) newErrors.registerNumber = 'Register number is required.';
-    if (!formData.email.trim()) newErrors.email = 'Email is required.';
+    if (!formData.email.trim()) newErrors.email = 'College Email is required.';
     if (!formData.department) newErrors.department = 'Department is required.';
-    if (!formData.graduatingYear.trim()) newErrors.graduatingYear = 'Graduating year is required.';
-    if (!formData.commuteType) newErrors.commuteType = 'Commute type is required.';
+    if (!formData.graduatingYear.trim()) newErrors.graduatingYear = 'Graduation year is required.';
+    if (!formData.gender) newErrors.gender = 'Gender is required.';
+    if (!formData.livingType) newErrors.livingType = 'Living type is required.';
+    if (formData.livingType === 'Hosteller' && !formData.hostelType) {
+      newErrors.hostelType = 'Hostel type is required for hostellers.';
+    }
+    if (formData.livingType === 'Hosteller' && formData.hostelType === 'Girls Hostel' && !formData.hostelName) {
+      newErrors.hostelName = 'Select girls hostel block.';
+    }
     if (!formData.password) newErrors.password = 'Password is required.';
-    if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Passwords do not match.';
-    if (formData.password.length < 8) newErrors.password = 'Password must be at least 8 characters.';
+    if (!formData.confirmPassword) newErrors.confirmPassword = 'Confirm password is required.';
+    if (formData.password && formData.password.length < 8) newErrors.password = 'Password must be at least 8 characters.';
+    if (formData.password && formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Passwords do not match.';
 
     return newErrors;
   };
@@ -84,54 +118,66 @@ const Signup = () => {
       return;
     }
 
-    if (!isAuthorizedHost) {
-      setFormError('This host is not authorized for Firebase authentication. Confirm your deployed domain or localhost setup.');
-      return;
-    }
-
     const email = normalizeEmail(formData.email);
 
-    // enforce strict college domain
-    if (!email.endsWith('@sonatech.ac.in')) {
-      setErrors({ email: 'Please use your official @sonatech.ac.in email address.' });
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      setErrors({ email: 'Please enter a valid email address.' });
       return;
     }
+
+    const isCollegeEmail = email.endsWith('@sonatech.ac.in');
 
     setLoading(true);
 
     try {
+      // 1. Create Firebase Auth user
       const userCredential = await createUserWithEmailAndPassword(auth, email, formData.password);
       const user = userCredential.user;
       const userUid = user.uid;
 
-      try {
-        await sendEmailVerification(user, actionCodeSettings);
-      } catch (verificationError) {
-        console.error('Verification send failed:', verificationError);
-        throw verificationError;
-      }
-
+      // 2. Prepare user object
       const newUser = {
         UserID: userUid,
-        Name: formData.name,
-        RegisterNumber: formData.registerNumber,
+        Name: formData.name.trim(),
+        RegisterNumber: formData.registerNumber.trim(),
         Department: formData.department,
         GraduatingYear: formData.graduatingYear,
-        HostellerOrDayScholar: formData.commuteType,
-        HostelType: formData.hostelType || '',
-        HostelBlock: formData.hostelBlock || '',
+        Gender: formData.gender,
+        LivingType: formData.livingType,
+        HostelType: formData.livingType === 'Hosteller' ? formData.hostelType : '',
+        HostelName: formData.livingType === 'Hosteller' ? formData.hostelName : '',
+        HostellerOrDayScholar: formData.livingType,
+        HostelBlock: formData.livingType === 'Hosteller' ? formData.hostelName : '',
         Email: email,
         SellerRating: 5.0,
-        VerifiedCollegeEmail: false,
+        VerifiedCollegeEmail: user.emailVerified || false,
+        VerifiedBadge: isCollegeEmail,
         ItemsReused: 0,
         PointsEarned: 0,
         ItemsSold: 0,
         CreatedAt: new Date().toISOString(),
       };
 
+      // 3. Save to Firestore FIRST before email verification attempt
       await setDoc(doc(db, 'Users', userUid), newUser);
-      setCurrentUser({ ...newUser, VerifiedCollegeEmail: false });
-      setToast({ type: 'success', message: 'Verification email sent. Please check your inbox and spam folder.' });
+      setCurrentUser(newUser);
+
+      // 4. Try sending verification email without throwing on failure
+      try {
+        const dynamicSettings = getActionCodeSettings();
+        await sendEmailVerification(user, dynamicSettings);
+      } catch (vErr) {
+        console.warn('Verification send with dynamic settings failed, retrying default:', vErr);
+        try {
+          await sendEmailVerification(user);
+        } catch (vErr2) {
+          console.warn('Default verification send failed:', vErr2);
+        }
+      }
+
+      setToast({ type: 'success', message: 'Account created successfully!' });
       navigate('/verify-email');
     } catch (error) {
       console.error('Signup error:', error);
@@ -153,7 +199,19 @@ const Signup = () => {
   return (
     <div className="page-container flex-row-center" style={{ minHeight: '100vh', paddingBottom: '20px' }}>
       <div className="glass-card" style={{ padding: '30px', width: '100%', maxWidth: '520px' }}>
-        <h2 style={{ textAlign: 'center', marginBottom: '20px' }}>Create an account</h2>
+        <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
+            <img
+              src={logoHorizontal}
+              alt="Revoxa Logo"
+              style={{ height: '70px', width: 'auto', objectFit: 'contain' }}
+            />
+          </div>
+          <h2 style={{ textAlign: 'center', margin: '0 0 4px 0', fontSize: '1.4rem' }}>Join Revoxa</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', margin: 0 }}>
+            Buy • Sell • Reuse sustainably.
+          </p>
+        </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '14px' }}>
           <label style={styles.label}>
@@ -192,36 +250,50 @@ const Signup = () => {
           </label>
 
           <label style={styles.label}>
-            Commute Type
-            <select name="commuteType" value={formData.commuteType} onChange={handleChange} className="input-field">
-              <option value="">Select commute type</option>
-              <option value="Hosteller">Hosteller</option>
-              <option value="Day Scholar">Day Scholar</option>
+            Gender
+            <select name="gender" value={formData.gender} onChange={handleChange} className="input-field">
+              <option value="">Select gender</option>
+              {GENDERS.map((gender) => (
+                <option key={gender} value={gender}>{gender}</option>
+              ))}
             </select>
-            {errors.commuteType && <div className="error-text">{errors.commuteType}</div>}
+            {errors.gender && <div className="error-text">{errors.gender}</div>}
           </label>
 
-          {formData.commuteType === 'Hosteller' && (
-            <>
-              <label style={styles.label}>
-                Hostel Type
-                <select name="hostelType" value={formData.hostelType} onChange={handleChange} className="input-field">
-                  <option value="">Select hostel type</option>
-                  <option value="Girls">Girls</option>
-                  <option value="Boys">Boys</option>
-                </select>
-              </label>
+          <label style={styles.label}>
+            Living Status
+            <select name="livingType" value={formData.livingType} onChange={handleChange} className="input-field">
+              <option value="">Select living status</option>
+              <option value="Day Scholar">Day Scholar</option>
+              <option value="Hosteller">Hosteller</option>
+            </select>
+            {errors.livingType && <div className="error-text">{errors.livingType}</div>}
+          </label>
 
-              <label style={styles.label}>
-                Hostel Block
-                <select name="hostelBlock" value={formData.hostelBlock} onChange={handleChange} className="input-field">
-                  <option value="">Select hostel block</option>
-                  {GIRLS_HOSTEL_BLOCKS.map((block) => (
-                    <option key={block} value={block}>{block}</option>
-                  ))}
-                </select>
-              </label>
-            </>
+          {formData.livingType === 'Hosteller' && (
+            <label style={styles.label}>
+              Hostel Type
+              <select name="hostelType" value={formData.hostelType} onChange={handleChange} className="input-field">
+                <option value="">Select hostel type</option>
+                {HOSTEL_TYPES.map((type) => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
+              </select>
+              {errors.hostelType && <div className="error-text">{errors.hostelType}</div>}
+            </label>
+          )}
+
+          {formData.livingType === 'Hosteller' && formData.hostelType === 'Girls Hostel' && (
+            <label style={styles.label}>
+              Girls Hostel Block
+              <select name="hostelName" value={formData.hostelName} onChange={handleChange} className="input-field">
+                <option value="">Select girls hostel block</option>
+                {GIRLS_HOSTEL_BLOCKS.map((block) => (
+                  <option key={block} value={block}>{block}</option>
+                ))}
+              </select>
+              {errors.hostelName && <div className="error-text">{errors.hostelName}</div>}
+            </label>
           )}
 
           <label style={styles.label}>
@@ -238,13 +310,14 @@ const Signup = () => {
 
           {formError && <div className="error-text" style={{ textAlign: 'center' }}>{formError}</div>}
 
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Creating account...' : 'Sign up'}
+          <button type="submit" className="btn-primary" style={{ marginTop: '10px' }} disabled={loading}>
+            {loading ? 'Creating account...' : 'Sign Up'}
           </button>
         </form>
 
-        <div style={{ textAlign: 'center', marginTop: '18px', fontSize: '0.95rem' }}>
-          Already have an account? <Link to="/login" style={{ fontWeight: '600' }}>Login</Link>
+        <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.9rem' }}>
+          <span style={{ color: 'var(--text-muted)' }}>Already have an account? </span>
+          <Link to="/login" style={{ fontWeight: '600' }}>Login</Link>
         </div>
       </div>
 
@@ -259,11 +332,11 @@ const Signup = () => {
 
 const styles = {
   label: {
-    display: 'block',
-    marginBottom: '6px',
-    fontSize: '0.9rem',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    fontSize: '0.85rem',
     fontWeight: '600',
-    color: 'var(--text-main)',
   },
 };
 

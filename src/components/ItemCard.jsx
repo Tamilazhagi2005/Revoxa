@@ -9,7 +9,7 @@ const ItemCard = ({ item }) => {
     <div 
       className="glass-card" 
       style={styles.card} 
-      onClick={() => navigate(`/item/${item.ItemID}`)}
+      onClick={() => navigate(`/item/${item.id}`)}
     >
       <div style={styles.imageContainer}>
         <img src={item.Image || 'https://via.placeholder.com/150'} alt={item.ItemName} style={styles.image} />
@@ -111,10 +111,11 @@ const styles = {
   },
   condition: {
     fontSize: '0.7rem',
-    color: 'var(--text-muted)',
-    backgroundColor: '#f1f1f1',
+    color: 'var(--text-secondary)',
+    backgroundColor: 'var(--border-color)',
     padding: '2px 6px',
     borderRadius: 'var(--radius-sm)',
+    fontWeight: '500',
   },
   title: {
     fontSize: '0.95rem',
