@@ -4,6 +4,22 @@ import { useAppContext } from '../context/AppContext';
 import EmptyState from '../components/EmptyState';
 import LoadingScreen from '../components/LoadingScreen';
 
+const formatTimestamp = (timestamp) => {
+  if (!timestamp) return '';
+  const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+  const now = new Date();
+  const isToday = date.toDateString() === now.toDateString();
+
+  if (isToday) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return date.toLocaleDateString([], { weekday: 'short' });
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+};
+
 const ChatList = () => {
   const { chats, currentUser, loadingChats } = useAppContext();
   const navigate = useNavigate();
@@ -46,14 +62,21 @@ const ChatList = () => {
 
   return (
     <div className="page-container" style={{ paddingBottom: '90px' }}>
-      <h2
-        style={{
-          marginBottom: '20px',
-          color: 'var(--primary-dark)',
-        }}
-      >
-        My Chats
-      </h2>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+        <h2
+          style={{
+            margin: 0,
+            color: 'var(--primary-dark)',
+          }}
+        >
+          My Chats
+        </h2>
+        {myChats.length > 0 && (
+          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+            {myChats.length} {myChats.length === 1 ? 'conversation' : 'conversations'}
+          </span>
+        )}
+      </div>
 
       {myChats.length === 0 ? (
         <EmptyState
@@ -74,62 +97,104 @@ const ChatList = () => {
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '10px',
+            gap: '12px',
           }}
         >
           {myChats.map((chat) => {
             const isBuyer = currentUser.Email === chat.BuyerEmail;
             const otherName = isBuyer ? chat.SellerName : chat.BuyerName;
+            const unreadCount = isBuyer ? (chat.UnreadCount_Buyer || 0) : (chat.UnreadCount_Seller || 0);
+            const timeFormatted = formatTimestamp(chat.LastMessageTimestamp || chat.UpdatedAt);
 
             return (
               <div
                 key={chat.id}
                 className="glass-card"
                 style={{
-                  padding: '14px',
+                  padding: '16px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
+                  gap: '14px',
+                  position: 'relative',
+                  borderLeft: unreadCount > 0 ? '4px solid var(--primary-color)' : '1px solid var(--border-color)',
+                  backgroundColor: unreadCount > 0 ? 'var(--light-green)' : 'var(--glass-bg)',
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
                 }}
                 onClick={() => navigate(`/chat/${chat.id}`)}
               >
-                <div
-                  style={{
-                    width: '46px',
-                    height: '46px',
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--primary-color)',
-                    color: 'white',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: '700',
-                    fontSize: '1.1rem',
-                  }}
-                >
-                  {otherName?.charAt(0) || 'U'}
+                {/* Profile Picture Avatar */}
+                <div style={{ position: 'relative' }}>
+                  <div
+                    style={{
+                      width: '48px',
+                      height: '48px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--primary-color)',
+                      color: 'white',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontWeight: '700',
+                      fontSize: '1.2rem',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
+                    }}
+                  >
+                    {otherName?.charAt(0)?.toUpperCase() || 'U'}
+                  </div>
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
-                    <span style={{ fontWeight: '700', fontSize: '0.95rem' }}>{otherName}</span>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--primary-color)', fontWeight: '600' }}>
-                      {chat.ItemName}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '4px' }}>
+                    <span style={{ fontWeight: unreadCount > 0 ? '800' : '700', fontSize: '0.98rem', color: 'var(--text-main)' }}>
+                      {otherName}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', color: unreadCount > 0 ? 'var(--primary-color)' : 'var(--text-muted)', fontWeight: unreadCount > 0 ? '700' : '500' }}>
+                      {timeFormatted}
                     </span>
                   </div>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '0.85rem',
-                      color: 'var(--text-muted)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {chat.LastMessage || 'Start conversation...'}
-                  </p>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '0.86rem',
+                        color: unreadCount > 0 ? 'var(--text-main)' : 'var(--text-muted)',
+                        fontWeight: unreadCount > 0 ? '600' : '400',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        flex: 1,
+                      }}
+                    >
+                      {chat.LastMessage || 'Start conversation...'}
+                    </p>
+
+                    {unreadCount > 0 && (
+                      <span
+                        style={{
+                          backgroundColor: 'var(--primary-color)',
+                          color: '#ffffff',
+                          fontSize: '0.72rem',
+                          fontWeight: '800',
+                          borderRadius: '9999px',
+                          minWidth: '20px',
+                          height: '20px',
+                          padding: '0 6px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {unreadCount}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ marginTop: '4px', fontSize: '0.72rem', color: 'var(--primary-color)', fontWeight: '600' }}>
+                    📦 {chat.ItemName}
+                  </div>
                 </div>
               </div>
             );

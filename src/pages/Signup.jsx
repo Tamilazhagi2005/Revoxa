@@ -152,7 +152,7 @@ const Signup = () => {
         HostelBlock: formData.livingType === 'Hosteller' ? formData.hostelName : '',
         Email: email,
         SellerRating: 5.0,
-        VerifiedCollegeEmail: user.emailVerified || false,
+        VerifiedCollegeEmail: false,
         VerifiedBadge: isCollegeEmail,
         ItemsReused: 0,
         PointsEarned: 0,
@@ -160,11 +160,11 @@ const Signup = () => {
         CreatedAt: new Date().toISOString(),
       };
 
-      // 3. Save to Firestore FIRST before email verification attempt
+      // 3. Save profile to Firestore
       await setDoc(doc(db, 'Users', userUid), newUser);
-      setCurrentUser(newUser);
+      setCurrentUser(null);
 
-      // 4. Try sending verification email without throwing on failure
+      // 4. Automatically send verification email
       try {
         const dynamicSettings = getActionCodeSettings();
         await sendEmailVerification(user, dynamicSettings);
@@ -177,8 +177,8 @@ const Signup = () => {
         }
       }
 
-      setToast({ type: 'success', message: 'Account created successfully!' });
-      navigate('/verify-email');
+      // Navigate to verify email screen with email in location state
+      navigate('/verify-email', { state: { email } });
     } catch (error) {
       console.error('Signup error:', error);
       const message = getAuthErrorMessage(error);

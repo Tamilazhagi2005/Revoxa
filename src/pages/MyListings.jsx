@@ -10,11 +10,14 @@ import {
   doc,
   updateDoc,
   deleteDoc,
+  getDocs,
   serverTimestamp,
 } from 'firebase/firestore';
-import { CheckCircle, Tag, Trash2, Check, PlusSquare } from 'lucide-react';
+import { CheckCircle, Tag, Trash2, Check, PlusSquare, Bookmark, X, UserCheck, BarChart2 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 import LoadingScreen from '../components/LoadingScreen';
+import { createReceiptForSale } from '../services/receiptService';
+import DigitalReceiptModal from '../components/DigitalReceiptModal';
 
 const MyListings = () => {
   const { currentUser } = useAppContext();
@@ -23,10 +26,17 @@ const MyListings = () => {
   const [soldListings, setSoldListings] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Sold Buyer Selection & Receipt Modal State
+  const [selectedItemForSold, setSelectedItemForSold] = useState(null);
+  const [newlyGeneratedReceipt, setNewlyGeneratedReceipt] = useState(null);
+  const [itemChats, setItemChats] = useState([]);
+  const [selectedBuyer, setSelectedBuyer] = useState(null);
+  const [customBuyerEmail, setCustomBuyerEmail] = useState('');
+  const [isSubmittingSold, setIsSubmittingSold] = useState(false);
+
   useEffect(() => {
     if (!currentUser?.Email) return;
 
-    // Query all items for the seller without status filtering in Firestore
     const q = query(
       collection(db, 'Items'),
       where('SellerEmail', '==', currentUser.Email)
@@ -73,22 +83,99 @@ const MyListings = () => {
     return () => unsubscribe();
   }, [currentUser?.Email]);
 
-  const handleMarkAsSold = async (itemId) => {
-    const confirmed = window.confirm('Mark this listing as sold? It will be removed from the public marketplace.');
-    if (!confirmed) return;
+  // Open modal to select buyer before marking as sold
+  const handleOpenSoldModal = async (item) => {
+    setSelectedItemForSold(item);
+    setSelectedBuyer(null);
+    setCustomBuyerEmail('');
 
     try {
-      await updateDoc(doc(db, 'Items', itemId), {
+      const q = query(collection(db, 'Chats'), where('ItemID', '==', item.id));
+      const snap = await getDocs(q);
+      const buyers = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          email: data.BuyerEmail,
+          name: data.BuyerName || data.BuyerEmail,
+        };
+      });
+
+      // Deduplicate buyers by email
+      const uniqueBuyers = Array.from(new Map(buyers.map((b) => [b.email, b])).values());
+      setItemChats(uniqueBuyers);
+
+      if (uniqueBuyers.length > 0) {
+        setSelectedBuyer(uniqueBuyers[0]);
+      }
+    } catch (err) {
+      console.warn('Fetch item chats error:', err);
+    }
+  };
+
+  const handleConfirmMarkAsSold = async () => {
+    if (!selectedItemForSold) return;
+
+    const buyerEmail = selectedBuyer?.email || customBuyerEmail.trim();
+    const buyerName = selectedBuyer?.name || customBuyerEmail.trim() || 'Verified Buyer';
+
+    if (!buyerEmail) {
+      alert('Please select or enter the buyer email to complete transaction marking.');
+      return;
+    }
+
+    setIsSubmittingSold(true);
+    try {
+      // Find buyer UID from Users collection if possible
+      let buyerUID = '';
+      const uSnap = await getDocs(query(collection(db, 'Users'), where('Email', '==', buyerEmail)));
+      if (!uSnap.empty) {
+        buyerUID = uSnap.docs[0].id;
+      }
+
+      await updateDoc(doc(db, 'Items', selectedItemForSold.id), {
         Status: 'Sold',
         status: 'sold',
         Sold: true,
         sold: true,
+        BuyerEmail: buyerEmail,
+        BuyerName: buyerName,
+        BuyerUID: buyerUID,
         SoldAt: serverTimestamp(),
         soldAt: serverTimestamp(),
       });
+
+      // Requirement 1: Automatically generate digital receipt when marked Sold
+      const createdReceipt = await createReceiptForSale({
+        item: selectedItemForSold,
+        buyer: { uid: buyerUID, Email: buyerEmail, Name: buyerName },
+        seller: { uid: currentUser?.uid, Email: currentUser?.Email, Name: currentUser?.Name },
+      });
+
+      if (createdReceipt) {
+        setNewlyGeneratedReceipt(createdReceipt);
+      }
+
+      setSelectedItemForSold(null);
     } catch (err) {
       console.error('Mark as Sold error:', err);
       alert('Failed to mark item as sold: ' + (err.message || err));
+    } finally {
+      setIsSubmittingSold(false);
+    }
+  };
+
+  const handleToggleReserved = async (item) => {
+    const currentStatus = (item.Status || item.status || '').toLowerCase();
+    const nextStatus = currentStatus === 'reserved' ? 'Active' : 'Reserved';
+
+    try {
+      await updateDoc(doc(db, 'Items', item.id), {
+        Status: nextStatus,
+        status: nextStatus.toLowerCase(),
+      });
+    } catch (err) {
+      console.error('Toggle Reserved error:', err);
+      alert('Failed to update status: ' + (err.message || err));
     }
   };
 
@@ -117,24 +204,40 @@ const MyListings = () => {
 
   return (
     <div className="page-container" style={{ paddingBottom: '90px' }}>
-      <div className="flex-row-between" style={{ marginBottom: '20px' }}>
+      <div className="flex-row-between" style={{ marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
         <h2 style={{ color: 'var(--primary-dark)', margin: 0 }}>My Listings</h2>
-        <button
-          onClick={() => navigate('/post-item')}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'var(--primary-color)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-            fontWeight: 'bold',
-            fontSize: '0.95rem',
-          }}
-        >
-          <PlusSquare size={20} /> Post Item
-        </button>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button
+            onClick={() => navigate('/analytics')}
+            className="btn-secondary"
+            style={{
+              padding: '6px 12px',
+              fontSize: '0.85rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              width: 'auto',
+            }}
+          >
+            <BarChart2 size={18} color="var(--primary-color)" /> Analytics
+          </button>
+          <button
+            onClick={() => navigate('/post-item')}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--primary-color)',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontWeight: 'bold',
+              fontSize: '0.95rem',
+            }}
+          >
+            <PlusSquare size={20} /> Post Item
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -143,12 +246,12 @@ const MyListings = () => {
         </div>
       ) : (
         <>
-          {/* Active Listings Section */}
+          {/* Active / Reserved Listings Section */}
           <section style={{ marginBottom: '30px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
               <Tag size={20} color="var(--primary-color)" />
               <h3 style={{ margin: 0, fontSize: '1.15rem' }}>
-                Active Listings ({activeListings.length})
+                Active & Reserved Listings ({activeListings.length})
               </h3>
             </div>
 
@@ -168,98 +271,119 @@ const MyListings = () => {
               />
             ) : (
               <div style={{ display: 'grid', gap: '12px' }}>
-                {activeListings.map((item) => (
-                  <div
-                    key={item.id}
-                    className="glass-card"
-                    style={{ padding: '16px', display: 'flex', gap: '14px', alignItems: 'center' }}
-                  >
-                    <img
-                      src={item.Image || 'https://via.placeholder.com/80'}
-                      alt={item.ItemName}
-                      style={{
-                        width: '70px',
-                        height: '70px',
-                        borderRadius: 'var(--radius-sm)',
-                        objectFit: 'cover',
-                      }}
-                    />
+                {activeListings.map((item) => {
+                  const isReserved = (item.Status || item.status || '').toLowerCase() === 'reserved';
 
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <span
+                  return (
+                    <div
+                      key={item.id}
+                      className="glass-card"
+                      style={{ padding: '16px', display: 'flex', gap: '14px', alignItems: 'center' }}
+                    >
+                      <img
+                        src={item.Image || 'https://via.placeholder.com/80'}
+                        alt={item.ItemName}
+                        style={{
+                          width: '70px',
+                          height: '70px',
+                          borderRadius: 'var(--radius-sm)',
+                          objectFit: 'cover',
+                        }}
+                      />
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                          <span
+                            style={{
+                              backgroundColor: isReserved ? 'rgba(245, 158, 11, 0.2)' : 'rgba(56, 161, 105, 0.15)',
+                              color: isReserved ? '#D97706' : 'var(--success)',
+                              padding: '2px 8px',
+                              borderRadius: 'var(--radius-full)',
+                              fontSize: '0.72rem',
+                              fontWeight: '700',
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {isReserved ? 'Reserved' : 'Active'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                            {item.Category}
+                          </span>
+                        </div>
+
+                        <h4
                           style={{
-                            backgroundColor: 'rgba(56, 161, 105, 0.15)',
-                            color: 'var(--success)',
-                            padding: '2px 8px',
-                            borderRadius: 'var(--radius-full)',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            textTransform: 'uppercase',
+                            margin: 0,
+                            fontSize: '1rem',
+                            fontWeight: '600',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
                           }}
                         >
-                          Active
-                        </span>
-                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          {item.Category}
-                        </span>
+                          {item.ItemName}
+                        </h4>
+
+                        <div style={{ fontWeight: '700', color: 'var(--primary-color)', fontSize: '0.95rem', marginTop: '2px' }}>
+                          {item.Price === 0 || item.FreecycleTag ? 'FREE' : `₹${item.Price}`}
+                        </div>
                       </div>
 
-                      <h4
-                        style={{
-                          margin: 0,
-                          fontSize: '1rem',
-                          fontWeight: '600',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {item.ItemName}
-                      </h4>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSoldModal(item)}
+                          className="btn-primary"
+                          style={{
+                            fontSize: '0.8rem',
+                            padding: '6px 12px',
+                            width: 'auto',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Check size={14} /> Mark Sold
+                        </button>
 
-                      <div style={{ fontWeight: '700', color: 'var(--primary-color)', fontSize: '0.95rem', marginTop: '2px' }}>
-                        {item.Price === 0 || item.FreecycleTag ? 'FREE' : `₹${item.Price}`}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleReserved(item)}
+                          className="btn-secondary"
+                          style={{
+                            fontSize: '0.8rem',
+                            padding: '5px 10px',
+                            width: 'auto',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Bookmark size={14} /> {isReserved ? 'Unreserve' : 'Reserve'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteListing(item.id)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--error)',
+                            fontSize: '0.82rem',
+                            fontWeight: '500',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            marginTop: '2px',
+                          }}
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
                       </div>
                     </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-end' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleMarkAsSold(item.id)}
-                        className="btn-primary"
-                        style={{
-                          fontSize: '0.82rem',
-                          padding: '6px 12px',
-                          width: 'auto',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <Check size={14} /> Mark as Sold
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteListing(item.id)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: 'var(--error)',
-                          fontSize: '0.82rem',
-                          fontWeight: '500',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <Trash2 size={14} /> Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -350,7 +474,7 @@ const MyListings = () => {
                       </h4>
 
                       <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        Sold Price: {item.Price === 0 || item.FreecycleTag ? 'FREE' : `₹${item.Price}`}
+                        Buyer: <strong>{item.BuyerName || item.BuyerEmail || 'Verified Student'}</strong>
                       </div>
                     </div>
 
@@ -378,10 +502,138 @@ const MyListings = () => {
               </div>
             )}
           </section>
+
+          {/* Select Buyer Modal when marking as Sold */}
+          {selectedItemForSold && (
+            <div style={styles.modalOverlay}>
+              <div className="glass-card" style={styles.modalContent}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                  <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <UserCheck size={20} color="var(--primary-color)" /> Select Buyer
+                  </h3>
+                  <button onClick={() => setSelectedItemForSold(null)} style={styles.closeBtn}><X size={20} /></button>
+                </div>
+
+                <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: '14px' }}>
+                  Select the student who purchased <strong>"{selectedItemForSold.ItemName}"</strong> to enable verified review access for them.
+                </p>
+
+                {itemChats.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+                    <label style={{ fontSize: '0.82rem', fontWeight: '600' }}>Interested Buyers from Chats:</label>
+                    {itemChats.map((b) => (
+                      <label
+                        key={b.email}
+                        style={{
+                          padding: '10px 14px',
+                          border: selectedBuyer?.email === b.email ? '2px solid var(--primary-color)' : '1px solid var(--border-color)',
+                          borderRadius: 'var(--radius-md)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          cursor: 'pointer',
+                          backgroundColor: selectedBuyer?.email === b.email ? 'var(--light-green)' : 'var(--surface-color)',
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="buyerRadio"
+                          checked={selectedBuyer?.email === b.email}
+                          onChange={() => {
+                            setSelectedBuyer(b);
+                            setCustomBuyerEmail('');
+                          }}
+                        />
+                        <div>
+                          <strong style={{ fontSize: '0.9rem', display: 'block' }}>{b.name}</strong>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{b.email}</span>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div style={{ marginBottom: '16px' }}>
+                  <label style={{ fontSize: '0.82rem', fontWeight: '600', display: 'block', marginBottom: '4px' }}>
+                    Or enter buyer's college email:
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g. buyer@sonatech.ac.in"
+                    className="input-field"
+                    value={customBuyerEmail}
+                    onChange={(e) => {
+                      setCustomBuyerEmail(e.target.value);
+                      setSelectedBuyer(null);
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={handleConfirmMarkAsSold}
+                    className="btn-primary"
+                    disabled={isSubmittingSold}
+                    style={{ flex: 1 }}
+                  >
+                    {isSubmittingSold ? 'Marking...' : 'Confirm Sold'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItemForSold(null)}
+                    className="btn-secondary"
+                    style={{ flex: 1 }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Newly Generated Digital Receipt Modal */}
+          {newlyGeneratedReceipt && (
+            <DigitalReceiptModal
+              receipt={newlyGeneratedReceipt}
+              onClose={() => setNewlyGeneratedReceipt(null)}
+            />
+          )}
         </>
       )}
     </div>
   );
+};
+
+const styles = {
+  modalOverlay: {
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    backdropFilter: 'blur(4px)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2000,
+    padding: '20px',
+  },
+  modalContent: {
+    width: '100%',
+    maxWidth: '450px',
+    padding: '20px',
+    backgroundColor: 'var(--surface-color)',
+    borderRadius: 'var(--radius-md)',
+  },
+  closeBtn: {
+    background: 'none',
+    border: 'none',
+    color: 'var(--text-muted)',
+    cursor: 'pointer',
+  },
 };
 
 export default MyListings;

@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { auth, db, isFirebaseConfigured } from '../firebase';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import Toast from '../components/Toast';
 import { getAuthErrorMessage, normalizeEmail } from '../utils/authHelpers';
@@ -17,6 +17,13 @@ const Login = () => {
 
   const { setCurrentUser } = useAppContext();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.state?.error) {
+      setError(location.state.error);
+    }
+  }, [location.state]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -34,17 +41,31 @@ const Login = () => {
       const normalizedEmail = normalizeEmail(email);
       const userCredential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
       const { user } = userCredential;
+
+      // Reload user from Firebase auth servers to ensure emailVerified status is up to date
+      await user.reload();
+
+      // STRICT VERIFICATION CHECK:
+      // If email is NOT verified, immediately sign out and block access.
+      if (!user.emailVerified) {
+        await signOut(auth);
+        setCurrentUser(null);
+        setError('Please verify your college email before logging in.');
+        return;
+      }
+
+      // Sync with Firestore profile
       const userDocRef = doc(db, 'Users', user.uid);
       const userDocSnap = await getDoc(userDocRef);
       let userData = userDocSnap.exists() ? userDocSnap.data() : null;
 
-      // Auto-heal: If Firestore user profile is missing, create it automatically
+      // Auto-heal missing profile
       if (!userData) {
         userData = {
           UserID: user.uid,
           Name: user.displayName || normalizedEmail.split('@')[0] || 'User',
           Email: normalizedEmail,
-          VerifiedCollegeEmail: Boolean(user.emailVerified),
+          VerifiedCollegeEmail: true,
           SellerRating: 5.0,
           ItemsReused: 0,
           PointsEarned: 0,
@@ -56,24 +77,20 @@ const Login = () => {
         } catch (createErr) {
           console.warn('Failed to auto-create missing user doc:', createErr);
         }
-      }
-
-      if (user.emailVerified && userData && !userData.VerifiedCollegeEmail) {
+      } else if (!userData.VerifiedCollegeEmail) {
         try {
           await updateDoc(userDocRef, { VerifiedCollegeEmail: true });
           userData.VerifiedCollegeEmail = true;
         } catch (updateError) {
-          console.warn('Failed to update VerifiedCollegeEmail:', updateError);
+          console.warn('Failed to update VerifiedCollegeEmail state in Firestore:', updateError);
         }
       }
-
-      const isVerified = Boolean(user.emailVerified || userData?.VerifiedCollegeEmail);
 
       const sessionUser = {
         UserID: user.uid,
         Email: user.email || normalizedEmail,
         Name: userData?.Name || user.displayName || normalizedEmail,
-        VerifiedCollegeEmail: isVerified,
+        VerifiedCollegeEmail: true,
         SellerRating: userData?.SellerRating || 5.0,
         Department: userData?.Department || '',
         GraduatingYear: userData?.GraduatingYear || '',
@@ -81,13 +98,6 @@ const Login = () => {
       };
 
       setCurrentUser(sessionUser);
-
-      if (!isVerified) {
-        setToast({ type: 'warning', message: 'Your email is not verified. Please check inbox/spam.' });
-        navigate('/verify-email');
-        return;
-      }
-
       navigate('/home');
     } catch (err) {
       console.error('Login error:', err);
@@ -144,7 +154,21 @@ const Login = () => {
             </div>
           </div>
 
-          {error && <div className="error-text" style={{ textAlign: 'center' }}>{error}</div>}
+          {error && (
+            <div
+              className="error-text"
+              style={{
+                textAlign: 'center',
+                padding: '10px 12px',
+                backgroundColor: 'rgba(229, 62, 62, 0.1)',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid rgba(229, 62, 62, 0.3)',
+                fontWeight: '500',
+              }}
+            >
+              {error}
+            </div>
+          )}
 
           <button type="submit" className="btn-primary" style={{ marginTop: '10px' }} disabled={loading}>
             {loading ? 'Checking credentials...' : 'Login'}

@@ -1,18 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { auth, db, getActionCodeSettings } from '../firebase';
+import { auth, getActionCodeSettings } from '../firebase';
 import { sendEmailVerification } from 'firebase/auth';
-import { doc, updateDoc } from 'firebase/firestore';
+import { CheckCircle2, RefreshCw, ArrowLeft } from 'lucide-react';
 import Toast from '../components/Toast';
 
 const VerifyEmail = () => {
-  const { currentUser, setCurrentUser } = useAppContext();
+  const { currentUser } = useAppContext();
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [sending, setSending] = useState(false);
-  const [checking, setChecking] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [toast, setToast] = useState({ type: '', message: '' });
-  const navigate = useNavigate();
+
+  const emailToDisplay =
+    location.state?.email ||
+    auth.currentUser?.email ||
+    currentUser?.Email ||
+    'your official college email';
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -22,7 +29,10 @@ const VerifyEmail = () => {
 
   const handleResend = async () => {
     if (!auth.currentUser) {
-      setToast({ type: 'warning', message: 'Please log in again to resend the verification email.' });
+      setToast({
+        type: 'warning',
+        message: 'Session expired. Please log in to resend the verification email.',
+      });
       return;
     }
 
@@ -35,92 +45,118 @@ const VerifyEmail = () => {
         console.warn('Resend with dynamic settings failed, retrying default:', vErr);
         await sendEmailVerification(auth.currentUser);
       }
-      setToast({ type: 'success', message: 'Verification email resent. Check your inbox and spam folder.' });
+      setToast({
+        type: 'success',
+        message: 'Verification email resent! Please check your inbox and spam folder.',
+      });
       setCooldown(60);
     } catch (err) {
       console.error('Resend verification failed:', err);
-      setToast({ type: 'error', message: 'Unable to resend verification email. Try again in a moment.' });
+      if (err.code === 'auth/too-many-requests') {
+        setToast({
+          type: 'error',
+          message: 'Too many requests. Please wait a moment before trying again.',
+        });
+      } else {
+        setToast({
+          type: 'error',
+          message: 'Unable to resend verification email. Please try logging in again.',
+        });
+      }
     } finally {
       setSending(false);
     }
   };
 
-  const handleRefresh = async () => {
-    try {
-      setChecking(true);
-      if (!auth.currentUser) {
-        setToast({ type: 'warning', message: 'You are not currently authenticated. Please login again.' });
-        navigate('/login');
-        return;
-      }
-
-      await auth.currentUser.reload();
-      const u = auth.currentUser;
-
-      if (u.emailVerified) {
-        try {
-          await updateDoc(doc(db, 'Users', u.uid), { VerifiedCollegeEmail: true });
-        } catch (updateError) {
-          console.warn('Unable to update Firestore verification state:', updateError);
-        }
-
-        setCurrentUser((prev) => ({ ...(prev || {}), VerifiedCollegeEmail: true }));
-        setToast({ type: 'success', message: 'Email verified successfully! Redirecting to home...' });
-        navigate('/home');
-      } else {
-        setToast({ type: 'warning', message: 'Email still not verified. Check your inbox or spam folder.' });
-      }
-    } catch (err) {
-      console.error('Verification refresh failed:', err);
-      setToast({ type: 'error', message: 'Unable to refresh verification status. Try again later.' });
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const handleContinueToApp = async () => {
-    try {
-      if (auth.currentUser) {
-        try {
-          await updateDoc(doc(db, 'Users', auth.currentUser.uid), { VerifiedCollegeEmail: true });
-        } catch (updateErr) {
-          console.warn('Skipped Firestore verification status update:', updateErr);
-        }
-      }
-      setCurrentUser((prev) => ({ ...(prev || {}), VerifiedCollegeEmail: true }));
-      setToast({ type: 'success', message: 'Welcome to Revoxa!' });
-      navigate('/home');
-    } catch (err) {
-      console.error('Continue to app error:', err);
-      navigate('/home');
-    }
-  };
-
   return (
     <div className="page-container flex-row-center" style={{ minHeight: '100vh', paddingBottom: '20px' }}>
-      <div className="glass-card" style={{ padding: '30px', width: '100%', maxWidth: '580px' }}>
-        <h2 style={{ textAlign: 'center' }}>Verify your email</h2>
-        <p style={{ textAlign: 'center', lineHeight: '1.6', marginTop: '16px' }}>
-          A verification email was sent to <strong>{currentUser?.Email || 'your email'}</strong>. Please check your inbox and click the verification link.
-        </p>
-        <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '6px' }}>
-          If you do not see the email, check your spam folder or click "Resend verification email".
-        </p>
-
-        <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '24px', flexWrap: 'wrap' }}>
-          <button className="btn-primary" onClick={handleResend} disabled={sending || cooldown > 0}>
-            {sending ? 'Sending...' : cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend verification email'}
-          </button>
-          <button className="btn-secondary" onClick={handleRefresh} disabled={checking}>
-            {checking ? 'Checking...' : 'Refresh verification status'}
-          </button>
+      <div
+        className="glass-card"
+        style={{
+          padding: '36px 28px',
+          width: '100%',
+          maxWidth: '480px',
+          textAlign: 'center',
+        }}
+      >
+        {/* Success Animated Icon */}
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '80px',
+            height: '80px',
+            borderRadius: '50%',
+            backgroundColor: 'rgba(22, 163, 74, 0.12)',
+            color: 'var(--primary-color)',
+            marginBottom: '20px',
+            boxShadow: '0 4px 12px rgba(22, 163, 74, 0.15)',
+          }}
+        >
+          <CheckCircle2
+            size={48}
+            className="animated-success-icon"
+            style={{
+              animation: 'pulseScale 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+            }}
+          />
         </div>
 
-        <div style={{ marginTop: '20px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
-          <button className="btn-secondary" style={{ maxWidth: '240px' }} onClick={handleContinueToApp}>
-            Continue to App →
+        {/* Title */}
+        <h2 style={{ fontSize: '1.6rem', marginBottom: '12px' }}>Verification email sent</h2>
+
+        {/* Email Address & Message */}
+        <p style={{ color: 'var(--text-main)', lineHeight: '1.6', fontSize: '0.98rem', marginBottom: '8px' }}>
+          We have sent a verification link to:
+        </p>
+
+        <div
+          style={{
+            backgroundColor: 'var(--light-green)',
+            color: 'var(--primary-dark)',
+            padding: '12px 16px',
+            borderRadius: 'var(--radius-md)',
+            fontWeight: '700',
+            fontSize: '1rem',
+            wordBreak: 'break-all',
+            marginBottom: '16px',
+            border: '1px solid rgba(22, 163, 74, 0.25)',
+          }}
+        >
+          {emailToDisplay}
+        </div>
+
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', lineHeight: '1.5', marginBottom: '28px' }}>
+          Please check your inbox (or spam folder) and click the link to verify your email before logging in.
+        </p>
+
+        {/* Action Buttons */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <button
+            className="btn-primary"
+            onClick={handleResend}
+            disabled={sending || cooldown > 0}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+          >
+            {sending ? (
+              <>
+                <RefreshCw size={18} className="spin" /> Sending...
+              </>
+            ) : cooldown > 0 ? (
+              `Resend available in ${cooldown}s`
+            ) : (
+              'Resend Email'
+            )}
           </button>
-          <button className="btn-link" onClick={() => navigate('/login')}>Return to login</button>
+
+          <button
+            className="btn-secondary"
+            onClick={() => navigate('/login')}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+          >
+            <ArrowLeft size={18} /> Back to Login
+          </button>
         </div>
       </div>
 
@@ -129,9 +165,22 @@ const VerifyEmail = () => {
         message={toast.message}
         onClose={() => setToast({ type: '', message: '' })}
       />
+
+      <style>{`
+        .spin {
+          animation: spinRotate 1s linear infinite;
+        }
+        @keyframes spinRotate {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes pulseScale {
+          0% { transform: scale(0.6); opacity: 0; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+      `}</style>
     </div>
   );
 };
 
 export default VerifyEmail;
-

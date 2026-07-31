@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
-import { BadgeCheck, LogOut, Settings, List, MessageSquare } from 'lucide-react';
+import { BadgeCheck, LogOut, Settings, List, MessageSquare, Heart, Star, BarChart2, ShoppingBag, DollarSign } from 'lucide-react';
 
 const Profile = () => {
-  const { currentUser, setCurrentUser, items, chats } = useAppContext();
+  const { currentUser, setCurrentUser, items, chats, wishlistIds = [] } = useAppContext();
   const navigate = useNavigate();
 
   if (!currentUser) {
@@ -18,8 +18,8 @@ const Profile = () => {
     );
   }
 
-  const userItems = items.filter(i => i.SellerEmail === currentUser.Email);
-  const myChats = chats.filter(c => c.BuyerEmail === currentUser.Email || c.SellerEmail === currentUser.Email);
+  const userItems = items.filter((i) => i.SellerEmail === currentUser.Email);
+  const myChats = chats.filter((c) => c.BuyerEmail === currentUser.Email || c.SellerEmail === currentUser.Email);
 
   const handleLogout = async () => {
     try {
@@ -48,7 +48,9 @@ const Profile = () => {
             {currentUser.Department} • {currentUser.Email}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-            <span style={styles.badge}>Seller Rating: ★ {currentUser?.SellerRating || '5.0'}</span>
+            <span style={{ ...styles.badge, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Star size={14} fill="#EAB308" color="#EAB308" /> Rating: {Number(currentUser?.SellerRating || 5.0).toFixed(1)} ({currentUser?.TotalReviews || 0} reviews)
+            </span>
             <span style={styles.badge}>Verified Student</span>
             {currentUser?.GraduatingSoonStatus && (
               <span style={{ 
@@ -70,6 +72,10 @@ const Profile = () => {
           <div style={styles.statNumber}>{userItems.length}</div>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Active Listings</div>
         </div>
+        <div style={styles.statBox} onClick={() => navigate('/wishlist')}>
+          <div style={styles.statNumber}>{wishlistIds.length}</div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Wishlist Items</div>
+        </div>
         <div style={styles.statBox} onClick={() => navigate('/chats')}>
           <div style={styles.statNumber}>{myChats.length}</div>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Conversations</div>
@@ -79,6 +85,18 @@ const Profile = () => {
       {/* Menu Options */}
       <div className="glass-card" style={{ padding: '0 15px', marginTop: '20px' }}>
         <ul style={styles.menuList}>
+          <li style={styles.menuItem} onClick={() => navigate('/analytics')}>
+            <BarChart2 size={20} color="var(--primary-color)" /> Seller Analytics Dashboard
+          </li>
+          <li style={styles.menuItem} onClick={() => navigate('/purchases')}>
+            <ShoppingBag size={20} color="var(--primary-color)" /> My Purchases & Digital Receipts
+          </li>
+          <li style={styles.menuItem} onClick={() => navigate('/sales-history')}>
+            <DollarSign size={20} color="#16A34A" /> Sales History & Earnings
+          </li>
+          <li style={styles.menuItem} onClick={() => navigate('/wishlist')}>
+            <Heart size={20} color="#EF4444" fill="#EF4444" /> My Wishlist
+          </li>
           <li style={styles.menuItem} onClick={() => navigate('/my-listings')}>
             <List size={20} color="var(--primary-color)" /> My Listings
           </li>
@@ -88,24 +106,24 @@ const Profile = () => {
           <li style={styles.menuItem} onClick={() => navigate('/settings')}>
             <Settings size={20} color="var(--text-muted)" /> Account Settings
           </li>
-          <li style={{...styles.menuItem, borderBottom: 'none', color: 'var(--error)'}} onClick={handleLogout}>
-            <LogOut size={20} color="var(--error)" /> Logout
+          <li style={{ ...styles.menuItem, borderBottom: 'none', color: 'var(--error)' }} onClick={handleLogout}>
+            <LogOut size={20} color="var(--error)" /> Sign Out
           </li>
         </ul>
       </div>
-
     </div>
   );
 };
 
 const styles = {
   headerCard: {
-    padding: '30px 20px',
+    padding: '25px',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    background: 'linear-gradient(180deg, rgba(47, 138, 74, 0.1) 0%, rgba(255,255,255,0.7) 100%)',
+    marginBottom: '20px',
   },
+
   avatarLarge: {
     width: '80px',
     height: '80px',
@@ -119,50 +137,53 @@ const styles = {
     justifyContent: 'center',
     boxShadow: 'var(--shadow-md)',
   },
+
   badge: {
-    backgroundColor: 'rgba(47, 138, 74, 0.1)',
+    backgroundColor: 'var(--light-green)',
     color: 'var(--primary-dark)',
     padding: '4px 10px',
-    borderRadius: 'var(--radius-full)',
-    fontSize: '0.8rem',
+    borderRadius: '12px',
+    fontSize: '0.75rem',
     fontWeight: '600',
   },
+
   statsRow: {
     display: 'flex',
     gap: '15px',
-    marginTop: '20px',
   },
+
   statBox: {
     flex: 1,
-    backgroundColor: 'var(--surface-color)',
     padding: '15px',
+    backgroundColor: 'var(--surface-color)',
+    border: '1px solid var(--border-color)',
     borderRadius: 'var(--radius-md)',
     textAlign: 'center',
-    boxShadow: 'var(--shadow-sm)',
-    border: '1px solid var(--border-color)',
     cursor: 'pointer',
   },
+
   statNumber: {
     fontSize: '1.5rem',
-    fontWeight: '700',
-    color: 'var(--text-main)',
+    fontWeight: 'bold',
+    color: 'var(--primary-color)',
   },
+
   menuList: {
     listStyle: 'none',
     padding: 0,
     margin: 0,
   },
+
   menuItem: {
+    padding: '18px 0',
+    borderBottom: '1px solid var(--border-color)',
     display: 'flex',
     alignItems: 'center',
-    gap: '12px',
-    padding: '18px 5px',
-    borderBottom: '1px solid var(--border-color)',
-    cursor: 'pointer',
+    gap: '15px',
+    fontSize: '1rem',
     fontWeight: '500',
-    color: 'var(--text-main)',
-    transition: 'background-color 0.2s',
-  }
+    cursor: 'pointer',
+  },
 };
 
 export default Profile;

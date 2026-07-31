@@ -1,9 +1,22 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
+import { auth } from '../firebase';
+import { signOut } from 'firebase/auth';
 
 const ProtectedRoute = ({ children }) => {
-  const { currentUser, authInitializing } = useAppContext();
+  const { currentUser, authInitializing, setCurrentUser } = useAppContext();
+
+  const isEmailVerified = Boolean(
+    currentUser?.VerifiedCollegeEmail && auth.currentUser?.emailVerified
+  );
+
+  useEffect(() => {
+    if (!authInitializing && currentUser && !isEmailVerified) {
+      signOut(auth).catch((err) => console.warn('Sign out on protected route redirect failed:', err));
+      setCurrentUser(null);
+    }
+  }, [authInitializing, currentUser, isEmailVerified, setCurrentUser]);
 
   if (authInitializing) {
     return (
@@ -13,8 +26,15 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  if (!currentUser) return <Navigate to="/login" replace />;
-  if (!currentUser?.VerifiedCollegeEmail) return <Navigate to="/verify-email" replace />;
+  if (!currentUser || !isEmailVerified) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ error: 'Please verify your college email before logging in.' }}
+      />
+    );
+  }
 
   return children;
 };

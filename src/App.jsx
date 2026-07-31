@@ -3,9 +3,10 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import './index.css';
 
 // Layout & Context
-import { AppProvider } from './context/AppContext';
+import { AppProvider, useAppContext } from './context/AppContext';
 import BottomNav from './components/BottomNav';
 import SplashScreen from './components/SplashScreen';
+import ChatToast from './components/ChatToast';
 
 // Pages
 import Login from './pages/Login';
@@ -22,15 +23,24 @@ import ChatWindow from './pages/ChatWindow';
 import VerifyEmail from './pages/VerifyEmail';
 import ForgotPassword from './pages/ForgotPassword';
 import About from './pages/About';
+import Wishlist from './pages/Wishlist';
+import SellerProfile from './pages/SellerProfile';
+import SellerAnalytics from './pages/SellerAnalytics';
+import MyPurchases from './pages/MyPurchases';
+import SalesHistory from './pages/SalesHistory';
+import PWAPrompt from './components/PWAPrompt';
 import ProtectedRoute from './components/ProtectedRoute';
 
-function App() {
+function MainApp() {
   const [showSplash, setShowSplash] = useState(true);
+  const { chatToast, setChatToast } = useAppContext();
 
   return (
-    <AppProvider>
+    <>
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
       <Router>
+        <PWAPrompt />
+        <ChatToast toast={chatToast} onClose={() => setChatToast(null)} />
         <div className="app-container">
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -51,12 +61,25 @@ function App() {
             <Route path="/chat/:chatId" element={<ProtectedRoute><ChatWindow /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
             <Route path="/item/:itemId" element={<ProtectedRoute><ItemDetails /></ProtectedRoute>} />
+            <Route path="/wishlist" element={<ProtectedRoute><Wishlist /></ProtectedRoute>} />
+            <Route path="/seller/:sellerEmail" element={<ProtectedRoute><SellerProfile /></ProtectedRoute>} />
+            <Route path="/analytics" element={<ProtectedRoute><SellerAnalytics /></ProtectedRoute>} />
+            <Route path="/purchases" element={<ProtectedRoute><MyPurchases /></ProtectedRoute>} />
+            <Route path="/sales-history" element={<ProtectedRoute><SalesHistory /></ProtectedRoute>} />
 
             <Route path="*" element={<Navigate to="/home" replace />} />
           </Routes>
           <BottomNav />
         </div>
       </Router>
+    </>
+  );
+}
+
+function App() {
+  return (
+    <AppProvider>
+      <MainApp />
     </AppProvider>
   );
 }

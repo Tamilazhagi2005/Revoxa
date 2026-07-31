@@ -6,7 +6,7 @@ import { updateDoc, doc } from 'firebase/firestore';
 import { signOut, updatePassword, deleteUser } from 'firebase/auth';
 
 const Settings = () => {
-  const { currentUser, setCurrentUser, theme, setTheme } = useAppContext();
+  const { currentUser, setCurrentUser, theme, setTheme, muteSound, setMuteSound } = useAppContext();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ Name: '', Department: '', GraduatingYear: '' });
   const [prefs, setPrefs] = useState({ chatNotifications: true, soldNotifications: true });
@@ -195,7 +195,11 @@ const Settings = () => {
       <section className="glass-card" style={{ padding: '20px', marginTop: '14px' }}>
         <h3 style={{ marginBottom: '12px' }}>Notifications</h3>
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-main)' }}>
-          <input type="checkbox" checked={prefs.chatNotifications} onChange={() => togglePref('chatNotifications')} /> Chat notifications
+          <input type="checkbox" checked={!muteSound} onChange={() => setMuteSound(!muteSound)} /> Play notification sound on new message
+        </label>
+        <div style={{ height: '8px' }} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-main)' }}>
+          <input type="checkbox" checked={prefs.chatNotifications} onChange={() => togglePref('chatNotifications')} /> In-app popup notifications
         </label>
         <div style={{ height: '8px' }} />
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-main)' }}>
